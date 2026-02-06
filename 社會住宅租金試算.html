@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台中市社宅鑑價 (官方後台模擬版)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- 內建圖示 ---
+        const IconBase = ({ children, className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+
+        const Icons = {
+            Calculator: (props) => <IconBase {...props}><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></IconBase>,
+            CheckCircle2: (props) => <IconBase {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>,
+            XCircle: (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></IconBase>,
+            FileText: (props) => <IconBase {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><polyline points="10 9 9 9 8 9"/></IconBase>,
+            Tv: (props) => <IconBase {...props}><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></IconBase>,
+            Layout: (props) => <IconBase {...props}><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><line x1="3" x2="21" y1="9" y2="9"/><line x1="9" x2="9" y1="21" y2="9"/></IconBase>,
+            AlertCircle: (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></IconBase>,
+            Info: (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></IconBase>,
+        };
+
+        const { Calculator, CheckCircle2, XCircle, FileText, Tv, Layout, AlertCircle, Info } = Icons;
+
+        const LandlordValuationCalc = () => {
+            // --- 官方表單數據 ---
+            const WHOLE_FLOOR_RATES = {
+                'xitun': [940, 925, 905, 885, 860, 835, 815, 780, 745], 
+                'beitun_nantun': [900, 885, 870, 850, 830, 805, 780, 750, 715], 
+                'west_north': [890, 875, 860, 840, 815, 795, 770, 740, 705], 
+                'central_east_wuri': [830, 815, 805, 780, 760, 740, 720, 690, 660], 
+                'south': [780, 770, 755, 735, 720, 700, 680, 650, 620], 
+                'dali_taiping_tanzi_fengyuan': [770, 760, 745, 725, 705, 685, 670, 640, 610],
+                'houli': [675, 665, 650, 635, 620, 600, 585, 560, 535], 
+                'daya_shengang_dadu': [660, 650, 640, 625, 605, 590, 575, 550, 525], 
+                'shalu_longjing': [675, 665, 650, 635, 620, 600, 585, 560, 535], 
+                'wuqi': [600, 590, 580, 565, 550, 535, 520, 500, 475], 
+                'qingshui': [580, 570, 560, 545, 530, 515, 500, 480, 460], 
+                'daan': [565, 555, 550, 535, 520, 505, 490, 470, 450], 
+                'wufeng_waipu': [505, 500, 490, 475, 465, 450, 440, 420, 400], 
+                'shigang': [495, 485, 480, 465, 455, 440, 430, 410, 390], 
+                'dongshi': [460, 450, 445, 430, 420, 410, 400, 380, 365], 
+                'xinshe': [445, 440, 430, 420, 410, 400, 385, 370, 355], 
+                'others': [375, 370, 360, 355, 345, 335, 325, 310, 295], 
+            };
+
+            const STUDIO_RATES = {
+                'xitun': [1120, 1100, 1080, 1055, 1025, 1000, 970, 930, 885],
+                'beitun_nantun': [1060, 1040, 1025, 995, 970, 945, 920, 880, 840],
+                'west_north': [1045, 1030, 1010, 985, 960, 935, 905, 870, 830],
+                'central_east': [1010, 995, 975, 950, 925, 900, 875, 840, 800],
+                'south': [985, 970, 955, 930, 905, 880, 855, 820, 780],
+                'wuri': [940, 925, 905, 885, 860, 835, 815, 780, 745],
+                'daya_tanzi': [915, 900, 885, 860, 840, 815, 795, 760, 725], 
+                'dali_taiping_shalu': [890, 875, 860, 840, 815, 795, 770, 740, 705], 
+                'houli': [855, 840, 825, 805, 785, 760, 740, 710, 675], 
+                'dadu_shengang_fengyuan': [840, 830, 815, 795, 775, 750, 730, 700, 665], 
+                'wuqi_longjing': [830, 815, 805, 780, 760, 740, 720, 690, 660], 
+                'daan': [780, 770, 755, 735, 720, 700, 680, 650, 620], 
+                'waipu_shigang_wufeng': [720, 710, 700, 680, 660, 645, 625, 600, 570], 
+                'qingshui': [590, 580, 570, 555, 540, 525, 510, 490, 470], 
+                'xinshe_dongshi': [480, 475, 465, 455, 445, 430, 420, 400, 380], 
+                'others': [385, 380, 375, 365, 355, 345, 335, 320, 305], 
+            };
+
+            const AGE_RANGES = [
+                { label: '0-5 年', value: 0 }, { label: '5-10 年', value: 1 }, { label: '10-15 年', value: 2 },
+                { label: '15-20 年', value: 3 }, { label: '20-25 年', value: 4 }, { label: '25-30 年', value: 5 },
+                { label: '30-35 年', value: 6 }, { label: '35-40 年', value: 7 }, { label: '40 年以上', value: 8 },
+            ];
+
+            const [district, setDistrict] = useState('beitun_nantun'); 
+            const [ageIndex, setAgeIndex] = useState(4);
+            const [propertyType, setPropertyType] = useState('whole');
+            const [areaPing, setAreaPing] = useState(30);
+            const [decoration, setDecoration] = useState('medium'); 
+            const [locationLevel, setLocationLevel] = useState('mid_upper'); 
+            const [manualRent, setManualRent] = useState(25000);
+            const [showDisclaimer, setShowDisclaimer] = useState(false);
+            
+            const [appliances, setAppliances] = useState({
+                ac: false, tv: false, fridge: false, washer: false, internet: false, cable: false
+            });
+
+            const [result, setResult] = useState(null);
+
+            useEffect(() => {
+                calculateValuation();
+            }, [district, ageIndex, propertyType, areaPing, decoration, locationLevel, manualRent, appliances]);
+
+            const toggleAppliance = (key) => {
+                setAppliances(prev => ({ ...prev, [key]: !prev[key] }));
+            };
+
+            const calculateValuation = () => {
+                let rates = [];
+                const table = propertyType === 'whole' ? WHOLE_FLOOR_RATES : STUDIO_RATES;
+                
+                // District Mapping
+                if (district === 'xitun') rates = table['xitun'];
+                else if (['beitun', 'nantun'].includes(district)) rates = table['beitun_nantun'];
+                else if (['west', 'north'].includes(district)) rates = table['west_north'];
+                else if (['central', 'east'].includes(district)) rates = table.central_east || table.central_east_wuri;
+                else if (district === 'wuri') rates = propertyType === 'whole' ? table.central_east_wuri : table.wuri;
+                else if (district === 'south') rates = table['south'];
+                else if (['dali', 'taiping', 'shalu'].includes(district) && propertyType === 'studio') rates = table.dali_taiping_shalu;
+                else if (['dali', 'taiping', 'tanzi', 'fengyuan'].includes(district) && propertyType === 'whole') rates = table.dali_taiping_tanzi_fengyuan;
+                else if (district === 'tanzi' && propertyType === 'studio') rates = table.daya_tanzi;
+                else if (district === 'daya' && propertyType === 'studio') rates = table.daya_tanzi;
+                else if (['daya', 'shengang', 'dadu'].includes(district) && propertyType === 'whole') rates = table.daya_shengang_dadu;
+                else if (['dadu', 'shengang', 'fengyuan'].includes(district) && propertyType === 'studio') rates = table.dadu_shengang_fengyuan;
+                else if (district === 'houli') rates = table.houli;
+                else if (['shalu', 'longjing'].includes(district) && propertyType === 'whole') rates = table.shalu_longjing;
+                else if (['wuqi', 'longjing'].includes(district) && propertyType === 'studio') rates = table.wuqi_longjing;
+                else if (district === 'wuqi' && propertyType === 'whole') rates = table.wuqi;
+                else if (district === 'qingshui') rates = table.qingshui;
+                else if (district === 'daan') rates = table.daan;
+                else if (['waipu', 'shigang', 'wufeng'].includes(district) && propertyType === 'studio') rates = table.waipu_shigang_wufeng;
+                else if (['wufeng', 'waipu'].includes(district) && propertyType === 'whole') rates = table.wufeng_waipu;
+                else if (district === 'shigang' && propertyType === 'whole') rates = table.shigang;
+                else if (['xinshe', 'dongshi'].includes(district) && propertyType === 'studio') rates = table.xinshe_dongshi;
+                else if (district === 'dongshi' && propertyType === 'whole') rates = table.dongshi;
+                else if (district === 'xinshe' && propertyType === 'whole') rates = table.xinshe;
+                else rates = table.others;
+
+                const safeAreaPing = areaPing === '' ? 0 : areaPing;
+                const safeManualRent = manualRent === '' ? 0 : manualRent;
+
+                const baseRate = rates[ageIndex] || 0;
+                const baseRent = baseRate * safeAreaPing;
+
+                // --- 1. 依照【官方截圖】修正：加分係數 (上限 5%) ---
+                let decorMult = 0;
+                let decorLabel = "無 (0%)";
+                if (decoration === 'basic') { decorMult = 0.03; decorLabel = "簡易 (3%)"; } // 依照圖2
+                if (decoration === 'medium') { decorMult = 0.05; decorLabel = "中等 (5%)"; } // 依照圖4上限
+
+                let locMult = 0;
+                let locLabel = "中下 (0%)";
+                if (locationLevel === 'mid_upper') { locMult = 0.03; locLabel = "中上 (3%)"; } // 依照圖2
+                if (locationLevel === 'premium') { locMult = 0.05; locLabel = "優質 (5%)"; } // 依照圖4上限
+
+                // --- 2. 依照【官方截圖】修正：設備計件制 (每件+$500) ---
+                // 規則：整層上限 $2000, 套房上限 $1000
+                const activeCount = Object.values(appliances).filter(Boolean).length;
+                const rawEquipValue = activeCount * 500;
+                const equipCap = propertyType === 'whole' ? 2000 : 1000; // 圖1/圖2 規則
+                const finalEquipValue = Math.min(rawEquipValue, equipCap);
+
+                // --- 3. 官方計算公式 (依照圖1/圖2 breakdown) ---
+                // 基數 = Rate * Area
+                // 裝修值 = 基數 * decorMult
+                // 區位值 = 基數 * locMult
+                // 總估價 = 基數 + 裝修值 + 區位值 + 設備值
+                const decorVal = Math.round(baseRent * decorMult);
+                const locVal = Math.round(baseRent * locMult);
+                const totalValuation = baseRent + decorVal + locVal + finalEquipValue;
+                
+                // --- 4. 依照【官方截圖】修正：租金上限 (天花板) ---
+                // 圖1顯示套房上限為 21000
+                const cap = propertyType === 'whole' ? 35000 : 21000;
+
+                const realizableRent = Math.min(safeManualRent > 0 ? safeManualRent : totalValuation, totalValuation, cap);
+                const maxApprovableRent = Math.min(totalValuation, cap);
+
+                const isCapped = totalValuation >= cap;
+                const isOverValuation = safeManualRent > totalValuation;
+                const isOverCap = safeManualRent > cap; 
+                const isPass = (!isOverValuation && !isOverCap);
+
+                setResult({
+                    baseRate,
+                    baseRent: Math.round(baseRent),
+                    decorVal, decorLabel,
+                    locVal, locLabel,
+                    finalEquipValue, equipCap, equipCount: activeCount,
+                    totalValuation,
+                    maxApprovableRent,
+                    realizableRent,
+                    isCapped, isOverValuation, isOverCap, isPass,
+                    capAmount: cap, 
+                    propertyTypeName: propertyType === 'whole' ? '整層住家' : '獨立套房',
+                    districtName: getDistrictDisplayName(district),
+                    gap: Math.round(realizableRent - safeManualRent),
+                    maxGap: Math.round(maxApprovableRent - safeManualRent)
+                });
+            };
+
+            const getDistrictDisplayName = (val) => {
+                const map = {
+                    'beitun': '北屯區', 'nantun': '南屯區', 'xitun': '西屯區', 'west': '西區', 'north': '北區',
+                    'central': '中區', 'east': '東區', 'south': '南區', 'wuri': '烏日區',
+                    'shalu': '沙鹿區', 'wuqi': '梧棲區', 'qingshui': '清水區', 'longjing': '龍井區', 'daan': '大安區',
+                    'dali': '大里區', 'taiping': '太平區', 'tanzi': '潭子區', 'fengyuan': '豐原區', 
+                    'daya': '大雅區', 'shengang': '神岡區', 'houli': '后里區', 'dadu': '大肚區',
+                    'wufeng': '霧峰區', 'waipu': '外埔區', 'shigang': '石岡區', 'dongshi': '東勢區', 'xinshe': '新社區',
+                    'heping': '和平區'
+                };
+                return map[val] || val;
+            };
+
+            const formatCurrency = (val) => new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 }).format(val);
+
+            return (
+                <div className="max-w-4xl mx-auto p-4 md:p-6 min-h-screen font-sans">
+                    <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
+                        <div className="bg-slate-900 p-6 text-white flex justify-between items-center flex-wrap gap-2">
+                            <div>
+                                <h1 className="text-2xl font-bold flex items-center gap-2">
+                                    <Calculator className="w-6 h-6" />
+                                    社宅官方模擬器
+                                </h1>
+                                <p className="text-slate-400 text-sm mt-1">
+                                    依據官方後台邏輯 (計件設備 / 分類上限)
+                                </p>
+                            </div>
+                            <button onClick={() => setShowDisclaimer(!showDisclaimer)} className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded text-xs text-white transition-colors">
+                                <Info className="w-4 h-4" />
+                                參數依據
+                            </button>
+                        </div>
+
+                        {showDisclaimer && (
+                            <div className="bg-slate-100 p-4 border-b border-slate-200 text-sm text-slate-700">
+                                <h4 className="font-bold mb-2">📌 參數依據 (來自官方截圖)</h4>
+                                <ul className="list-disc pl-5 space-y-1">
+                                    <li><strong>上限規定：</strong> 整層 $35,000 / 套房 $21,000。</li>
+                                    <li><strong>加分邏輯：</strong> 簡易裝修/中上區位 +3%，中等裝修/優質區位 +5% (上限)。</li>
+                                    <li><strong>設備加給：</strong> 每項 +$500。整層上限 $2,000 (4項)，套房上限 $1,000 (2項)。</li>
+                                </ul>
+                            </div>
+                        )}
+
+                        <div className="p-6 grid md:grid-cols-12 gap-8">
+                            {/* Left Column: Inputs */}
+                            <div className="md:col-span-5 space-y-5">
+                                <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                                    <label className="block text-sm font-bold text-blue-900 mb-2">您的開價 (純房租)</label>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-2.5 text-blue-400 font-bold">$</span>
+                                        <input type="number" value={manualRent} 
+                                            onChange={(e) => setManualRent(e.target.value === '' ? '' : Number(e.target.value))}
+                                            className="w-full pl-8 p-2 text-lg font-bold text-blue-900 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 outline-none" />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1">行政區</label>
+                                        <select value={district} onChange={(e) => setDistrict(e.target.value)} className="w-full p-2 text-sm border border-slate-300 rounded font-bold text-slate-700">
+                                            <optgroup label="市中心 (核心區)">
+                                                <option value="beitun">北屯區 (含五期/八期)</option>
+                                                <option value="nantun">南屯區 (含五期/八期)</option>
+                                                <option value="xitun">西屯區 (七期/中科)</option>
+                                                <option value="west">西區 (勤美/美術館)</option>
+                                                <option value="north">北區</option>
+                                                <option value="south">南區</option>
+                                                <option value="central">中區</option>
+                                                <option value="east">東區 (Lalaport)</option>
+                                            </optgroup>
+                                            <optgroup label="屯區 / 衛星城市">
+                                                <option value="dali">大里區</option>
+                                                <option value="taiping">太平區</option>
+                                                <option value="tanzi">潭子區</option>
+                                                <option value="fengyuan">豐原區</option>
+                                                <option value="daya">大雅區 (中科)</option>
+                                                <option value="wuri">烏日區 (高鐵)</option>
+                                            </optgroup>
+                                            <optgroup label="海線區域">
+                                                <option value="shalu">沙鹿區</option>
+                                                <option value="wuqi">梧棲區</option>
+                                                <option value="qingshui">清水區</option>
+                                                <option value="longjing">龍井區</option>
+                                                <option value="dadu">大肚區</option>
+                                                <option value="daan">大安區</option>
+                                                <option value="waipu">外埔區</option>
+                                            </optgroup>
+                                            <optgroup label="山線 / 其他">
+                                                <option value="houli">后里區 (科園)</option>
+                                                <option value="shengang">神岡區</option>
+                                                <option value="wufeng">霧峰區</option>
+                                                <option value="shigang">石岡區</option>
+                                                <option value="dongshi">東勢區</option>
+                                                <option value="xinshe">新社區</option>
+                                                <option value="heping">和平區</option>
+                                            </optgroup>
+                                        </select>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-500 mb-1">類型 (注意上限)</label>
+                                            <select value={propertyType} onChange={(e)=>setPropertyType(e.target.value)} className="w-full p-2 text-sm border rounded">
+                                                <option value="whole">整層住家</option>
+                                                <option value="studio">獨立套房</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-500 mb-1">屋齡</label>
+                                            <select value={ageIndex} onChange={(e)=>setAgeIndex(Number(e.target.value))} className="w-full p-2 text-sm border rounded">
+                                                {AGE_RANGES.map(a=><option key={a.value} value={a.value}>{a.label}</option>)}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1">權狀坪數</label>
+                                        <input type="number" value={areaPing} onChange={(e) => setAreaPing(e.target.value === '' ? '' : Number(e.target.value))} className="w-full p-2 text-sm border rounded" />
+                                    </div>
+
+                                    {/* Equipment Section (Count based) */}
+                                    <div className="bg-slate-50 p-3 rounded border border-slate-200">
+                                        <div className="flex items-center gap-2 mb-2 border-b border-slate-200 pb-1">
+                                            <Tv className="w-4 h-4 text-emerald-600"/>
+                                            <span className="text-xs font-bold text-slate-700">設備 (每項+$500)</span>
+                                            <span className="text-[10px] bg-slate-200 px-1 rounded ml-auto">上限: ${result?.equipCap}</span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 text-sm">
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.ac} onChange={() => toggleAppliance('ac')} /> 冷氣</label>
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.tv} onChange={() => toggleAppliance('tv')} /> 電視</label>
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.fridge} onChange={() => toggleAppliance('fridge')} /> 冰箱</label>
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.washer} onChange={() => toggleAppliance('washer')} /> 洗衣機</label>
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.internet} onChange={() => toggleAppliance('internet')} /> 網路</label>
+                                            <label className="flex items-center gap-2"><input type="checkbox" checked={appliances.cable} onChange={() => toggleAppliance('cable')} /> 第四台</label>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-slate-50 p-3 rounded border border-slate-200 space-y-3">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-xs font-bold text-slate-700">裝修程度 (Max 5%)</span>
+                                            <div className="flex gap-1">
+                                                <button onClick={()=>setDecoration('basic')} className={`px-2 py-1 text-[10px] rounded border ${decoration==='basic'?'bg-slate-600 text-white':'bg-white'}`}>簡易</button>
+                                                <button onClick={()=>setDecoration('medium')} className={`px-2 py-1 text-[10px] rounded border ${decoration==='medium'?'bg-emerald-600 text-white':'bg-white'}`}>中等</button>
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-xs font-bold text-slate-700">物件區位 (Max 5%)</span>
+                                            <select value={locationLevel} onChange={(e)=>setLocationLevel(e.target.value)} className="text-[10px] p-1 border rounded w-24">
+                                                <option value="mid_lower">中下</option>
+                                                <option value="mid_upper">中上</option>
+                                                <option value="premium">優質</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Right Column: Result */}
+                            <div className="md:col-span-7 flex flex-col h-full">
+                                {/* Pass/Fail Header */}
+                                <div className={`rounded-xl p-4 mb-4 flex items-center justify-between shadow-sm border-2 ${result?.isPass ? 'bg-emerald-50 border-emerald-500' : 'bg-red-50 border-red-500'}`}>
+                                    <div className="flex items-center gap-3">
+                                        {result?.isPass ? <CheckCircle2 className="w-12 h-12 text-emerald-600" /> : <XCircle className="w-12 h-12 text-red-600" />}
+                                        <div>
+                                            <h2 className={`text-2xl font-bold ${result?.isPass ? 'text-emerald-800' : 'text-red-800'}`}>
+                                                {result?.isPass ? '通過 (O)' : '未通過 (X)'}
+                                            </h2>
+                                            <p className={`text-sm ${result?.isPass ? 'text-emerald-600' : 'text-red-600'}`}>
+                                                {result?.isOverCap 
+                                                    ? `超過${result?.propertyTypeName}上限 ${formatCurrency(result?.capAmount)}`
+                                                    : result?.isPass ? '符合官方審查範圍' : '高於官方估價，需降價或補設備'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex justify-between items-center mb-2">
+                                    <h3 className="text-lg font-semibold flex items-center gap-2 text-slate-700">
+                                    <FileText className="w-5 h-5" />
+                                    官方算式拆解
+                                    </h3>
+                                </div>
+
+                                {/* Calculation Breakdown Card */}
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 mb-4 font-mono text-sm relative overflow-hidden">
+                                    <div className="absolute top-0 left-0 w-1 h-full bg-slate-300"></div>
+                                    
+                                    {/* Line 1: Base Rent */}
+                                    <div className="flex justify-between items-center mb-2 pb-2 border-b border-dashed border-slate-300">
+                                        <span className="text-slate-500">基礎：單價 × 坪數</span>
+                                        <div className="text-right">
+                                            <span className="block text-slate-800">{result?.baseRate} × {areaPing === '' ? 0 : areaPing}</span>
+                                            <span className="block font-bold text-slate-800">= {formatCurrency(result?.baseRent)}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Line 2: Multipliers */}
+                                    <div className="space-y-1 mb-2 pb-2 border-b border-dashed border-slate-300">
+                                        <div className="flex justify-between text-xs text-emerald-700">
+                                            <span>+ 裝修 ({result?.decorLabel})</span>
+                                            <span>+ {formatCurrency(result?.decorVal)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-xs text-emerald-700">
+                                            <span>+ 區位 ({result?.locLabel})</span>
+                                            <span>+ {formatCurrency(result?.locVal)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-blue-600 font-bold bg-blue-50 px-1 rounded">
+                                            <span>+ 設備 ({result?.equipCount}項, Max ${result?.equipCap})</span>
+                                            <span>+ {formatCurrency(result?.finalEquipValue)}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Total */}
+                                    <div className="mt-3 pt-3 border-t-2 border-slate-300 flex justify-between items-center">
+                                        <span className="font-bold text-slate-900">審查總估價</span>
+                                        <span className="text-2xl font-bold text-emerald-600">{formatCurrency(result?.totalValuation)}</span>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 flex flex-col justify-end">
+                                    <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+                                        <div className="flex justify-between items-center mb-4 p-3 bg-yellow-50 rounded border border-yellow-200">
+                                            <div>
+                                                <span className="block text-xs text-yellow-800 font-bold mb-1">
+                                                    本案最高核定上限
+                                                </span>
+                                                <span className="text-2xl font-bold text-slate-800">{formatCurrency(result?.maxApprovableRent)}</span>
+                                            </div>
+                                            {result?.maxGap > 0 && (
+                                                <div className="text-right">
+                                                    <span className="block text-[10px] text-green-600 font-bold bg-green-100 px-2 py-0.5 rounded-full mb-1">↑ 尚有空間 {formatCurrency(result?.maxGap)}</span>
+                                                    <span className="text-xs text-slate-400">開價保守</span>
+                                                </div>
+                                            )}
+                                            {result?.maxGap < 0 && (
+                                                <div className="text-right">
+                                                    <span className="block text-[10px] text-red-600 font-bold bg-red-100 px-2 py-0.5 rounded-full mb-1">↓ 需降 {formatCurrency(Math.abs(result?.maxGap))}</span>
+                                                    <span className="text-xs text-slate-400">超過審查極限</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="flex justify-between items-end mb-2">
+                                            <span className="text-xs text-slate-500">實際合約金額 (取最小值)</span>
+                                            <span className="text-xl font-bold text-slate-800">{formatCurrency(result?.realizableRent)}</span>
+                                        </div>
+                                        <div className="space-y-2">
+                                            {result?.isCapped && (
+                                                <div className="flex items-center gap-2 text-xs text-orange-700 bg-orange-50 p-2 rounded">
+                                                    <Layout className="w-4 h-4" />
+                                                    <span>已達{result?.propertyTypeName}上限 {formatCurrency(result?.capAmount)}</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<LandlordValuationCalc />);
+    </script>
+</body>
+</html>
